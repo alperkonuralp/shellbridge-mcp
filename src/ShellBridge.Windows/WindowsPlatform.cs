@@ -5,8 +5,9 @@ using System.Runtime.Versioning;
 using System.Text;
 using ShellBridge.Config;
 using ShellBridge.Jobs;
+using ShellBridge.Platform;
 
-namespace ShellBridge.Platform;
+namespace ShellBridge.Windows;
 
 [SupportedOSPlatform("windows")]
 public sealed partial class WindowsPlatform(ShellBridgeConfig config) : ShellPlatform
@@ -77,7 +78,7 @@ public sealed partial class WindowsPlatform(ShellBridgeConfig config) : ShellPla
         var exitFile = Path.Combine(r.JobDir, "exit");
         PowerShellScript.WriteCommandScript(jobScript, r.Command);
         PowerShellScript.WriteJobWrapper(wrapper, pwsh, jobScript, exitFile,
-            Path.Combine(r.JobDir, PowerShellScript.TimedOutMarker), r.MaxRuntimeSeconds);
+            Path.Combine(r.JobDir, JobFiles.TimedOutMarker), r.MaxRuntimeSeconds);
 
         var cmdLine = $"\"{pwsh}\" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"{wrapper}\"";
         var pid = Native.StartDetached(pwsh, cmdLine, r.WorkingDirectory, BuildEnvironmentBlock(r.Environment),

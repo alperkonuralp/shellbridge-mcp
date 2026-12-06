@@ -27,3 +27,9 @@ public static class JobStates
     public const string TimedOut = "timed-out";
     public const string Lost = "lost";
 }
+
+public static class JobFiles
+{
+    /// <summary>Marker file in a job directory: the job's wrapper killed it for exceeding its max runtime.</summary>
+    public const string TimedOutMarker = "timedout";
+}

@@ -4,5 +4,5 @@
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 out="${1:-$root/artifacts/linux-x64}"
-dotnet publish "$root/src/ShellBridge/ShellBridge.csproj" -r linux-x64 -c Release -o "$out"
+dotnet publish "$root/src/ShellBridge.Linux/ShellBridge.Linux.csproj" -r linux-x64 -c Release -o "$out"
 echo "Built: $out/shellbridge"

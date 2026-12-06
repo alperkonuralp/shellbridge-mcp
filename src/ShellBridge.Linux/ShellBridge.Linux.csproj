@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Linux entry point: only ever published for linux-x64 (scripts/publish-*), as the "shellbridge" executable. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>shellbridge</AssemblyName>
+    <RootNamespace>ShellBridge.Linux</RootNamespace>
+    <RuntimeIdentifiers>linux-x64</RuntimeIdentifiers>
+    <PublishAot>true</PublishAot>
+    <IsAotCompatible>true</IsAotCompatible>
+    <StripSymbols>true</StripSymbols>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ShellBridge.Core\ShellBridge.Core.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ShellBridge.Core/ShellBridge.Core.csproj" />
+    <Project Path="src/ShellBridge.Linux/ShellBridge.Linux.csproj" />
+    <Project Path="src/ShellBridge.Windows/ShellBridge.Windows.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ShellBridge.Core.Tests/ShellBridge.Core.Tests.csproj" />
+    <Project Path="tests/ShellBridge.Linux.Tests/ShellBridge.Linux.Tests.csproj" />
+    <Project Path="tests/ShellBridge.Windows.Tests/ShellBridge.Windows.Tests.csproj" />
+  </Folder>
+</Solution>

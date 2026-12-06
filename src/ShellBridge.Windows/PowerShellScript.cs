@@ -1,6 +1,8 @@
 using System.Text;
+using ShellBridge.Jobs;
 
-namespace ShellBridge.Platform;
+namespace ShellBridge.Windows;
+
 
 /// <summary>
 /// Builds the script file handed to pwsh. The user's text is embedded verbatim: it never travels through
@@ -23,9 +25,6 @@ internal static class PowerShellScript
     }
 
     public static string Quote(string path) => "'" + path.Replace("'", "''") + "'";
-
-    /// <summary>Marker file the wrapper writes when it kills the job for exceeding its max runtime.</summary>
-    public const string TimedOutMarker = "timedout";
 
     /// <summary>
     /// The wrapper outlives the server, so it enforces <paramref name="maxRuntimeSeconds"/> itself: on expiry it kills

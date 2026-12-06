@@ -1,6 +1,20 @@
 # Architecture
 
-One C# codebase (.NET 10, Native AOT, official `ModelContextProtocol` SDK) is published twice:
+Three projects (.NET 10, Native AOT, official `ModelContextProtocol` SDK): a shared library and one entry-point executable per OS. The OS split happens at compile time, so each binary contains only its own platform code.
+
+```
+src/
+  ShellBridge.Core/      shared library: jobs, output capping, audit, config, MCP tools, models, ShellPlatform abstraction
+  ShellBridge.Windows/   win-x64 entry point (shellbridge.exe): WindowsPlatform, PowerShellScript
+  ShellBridge.Linux/     linux-x64 entry point (shellbridge): LinuxPlatform
+tests/
+  ShellBridge.Core.Tests/     shared logic (caps, config, JSON)
+  ShellBridge.Windows.Tests/  platform contract tests on the Windows platform
+  ShellBridge.Linux.Tests/    platform contract tests on the Linux platform
+  Shared/                     test helpers and the platform contract, compiled into the platform test projects
+```
+
+The result:
 
 ```
 Claude Desktop
@@ -11,25 +25,25 @@ Claude Desktop
 
 `wsl.exe` passes stdin/stdout through unchanged, so the WSL instance runs natively in Linux and never reaches across the boundary (and vice versa).
 
-## Shared code (`src/ShellBridge`)
+## Shared code (`src/ShellBridge.Core`)
 
 | Area | Responsibility |
 |---|---|
-| `Program.cs` | Flags, wiring, stdio MCP host. Logging is off unless `SHELLBRIDGE_LOG_LEVEL` is set, and goes to stderr. |
+| `ShellBridgeApp.cs` | Flags (`--version`, `--list-tools`, `--help`), wiring, stdio MCP host; each entry point passes in its platform. Logging is off unless `SHELLBRIDGE_LOG_LEVEL` is set, and goes to stderr. |
 | `Tools/ToolFactory.cs` | Builds the MCP tools and their model-steering descriptions; audits every call; honors disabled tools. |
 | `Core/` | `CommandRunner` (sync execution, timeout, output pumps), `TailBuffer`/`TextCap` (tail-keeping caps), JSON source-generation context (AOT-safe). |
 | `Jobs/` | `JobStore` (on-disk layout), `JobManager` (start/status/output/wait/stop, cursors, regex, retention), `JobJanitor` (periodic cleanup and deadline enforcement). |
 | `Config/` | Env > `config.json` > defaults. |
 | `Audit/` | JSONL audit log with rotation. |
 
-## OS-specific code (`Platform/`)
+## OS-specific code
 
-`ShellPlatform` is the abstraction; `Create` picks the implementation at run time.
+`ShellPlatform` (in Core, `Platform/`) is the abstraction. Each entry point's `Program.cs` constructs its own implementation and hands it to `ShellBridgeApp`; nothing is chosen at run time.
 
-- `LinuxPlatform`: login bash, `setsid` for detached jobs, session-based tree kill via `/proc`, libc `kill`.
-- `WindowsPlatform` + `PowerShellScript`: PowerShell 7 discovery, script-file delivery (UTF-8, exact `-Command` exit semantics), `CreateProcessW` for detached jobs, `Process.Kill(true)` for tree kill.
+- `ShellBridge.Linux/LinuxPlatform`: login bash, `setsid` for detached jobs, session-based tree kill via `/proc`, libc `kill`.
+- `ShellBridge.Windows/WindowsPlatform` + `PowerShellScript`: PowerShell 7 discovery, script-file delivery (UTF-8, exact `-Command` exit semantics), `CreateProcessW` for detached jobs, `Process.Kill(true)` for tree kill.
 
-The same source produces both builds: `dotnet publish -r win-x64` and `-r linux-x64`, each on its own OS because Native AOT links natively.
+Publish with `scripts/publish-win.ps1` (Windows) and `scripts/publish-linux.sh` (Linux/WSL), each on its own OS because Native AOT links natively. `obj/` and `bin/` are split per OS (`obj/Windows_NT`, `obj/Unix`) so building from Windows and WSL on the same drive does not clash.
 
 ## State
 

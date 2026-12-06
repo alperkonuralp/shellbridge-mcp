@@ -2,8 +2,9 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using ShellBridge.Jobs;
+using ShellBridge.Platform;
 
-namespace ShellBridge.Platform;
+namespace ShellBridge.Linux;
 
 public sealed class LinuxPlatform : ShellPlatform
 {

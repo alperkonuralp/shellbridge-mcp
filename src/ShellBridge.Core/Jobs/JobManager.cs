@@ -64,7 +64,7 @@ public sealed class JobManager(ShellBridgeConfig config, ShellPlatform platform,
             if (meta.StopRequested) return new JobState(JobStates.Killed, e.Code, e.EndedUtc);
             if (meta.TimedOutByServer) return new JobState(JobStates.TimedOut, e.Code, e.EndedUtc);
             if (meta.MaxRuntimeSeconds > 0 && e.Code == 124 &&
-                (platform.Target == "wsl" || File.Exists(Path.Combine(store.DirOf(meta.Id), PowerShellScript.TimedOutMarker))))
+                (platform.Target == "wsl" || File.Exists(Path.Combine(store.DirOf(meta.Id), JobFiles.TimedOutMarker))))
                 return new JobState(JobStates.TimedOut, e.Code, e.EndedUtc);
             return new JobState(JobStates.Exited, e.Code, e.EndedUtc);
         }

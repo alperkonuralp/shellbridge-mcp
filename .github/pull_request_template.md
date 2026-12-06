@@ -1,7 +1,7 @@
 ## What and why
 
 ## How was it tested?
-- [ ] `dotnet test tests/ShellBridge.Tests` (OS: )
+- [ ] `dotnet test` for `ShellBridge.Core.Tests` and the platform tests of your OS (OS: )
 - [ ] AOT publish has zero warnings (target: )
 
 ## Checklist

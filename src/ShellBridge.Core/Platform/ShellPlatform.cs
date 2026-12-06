@@ -38,9 +38,6 @@ public abstract class ShellPlatform
     /// <summary>Kills the job's whole process tree; returns once it is gone or the grace period elapsed.</summary>
     public abstract void KillJob(JobMeta meta);
 
-    public static ShellPlatform Create(ShellBridgeConfig config) =>
-        OperatingSystem.IsWindows() ? new WindowsPlatform(config) : new LinuxPlatform();
-
     protected static void ApplyEnvironment(ProcessStartInfo psi, IReadOnlyDictionary<string, string>? env)
     {
         if (env is null) return;

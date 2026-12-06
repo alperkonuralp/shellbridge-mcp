@@ -21,7 +21,8 @@
 
 ## Resolved decisions
 
-- **One codebase, two server instances.** The same .NET project is published twice:
+- **Three projects, OS split at compile time (decided after the first acceptance round).** `ShellBridge.Core` (shared library: jobs, output capping, audit log, config, MCP tools, models; no OS-specific process code), `ShellBridge.Windows` (win-x64 entry point, Windows platform) and `ShellBridge.Linux` (linux-x64 entry point, Linux platform). Each binary contains only its own platform code; the platform is passed to the shared `ShellBridgeApp` by the entry point instead of being chosen at run time. Tests mirror this: Core tests for shared logic, a platform contract suite run in each platform test project. Tool lists, descriptions, behaviour, state paths, config and CLI flags are unchanged.
+- **One codebase, two server instances.** The code is published twice, once per entry point:
   - **`shellbridge-windows`** — `win-x64`, runs on Windows, exposes the Windows tools.
   - **`shellbridge-wsl`** — `linux-x64`, runs inside WSL (launched by Claude Desktop via `wsl.exe`), exposes the WSL tools.
   - The instance decides its role from the OS it is running on — no role flag needed. Shared logic (job store, output capping, audit log, config, MCP plumbing) lives once; only process launching and process-tree handling differ per OS.

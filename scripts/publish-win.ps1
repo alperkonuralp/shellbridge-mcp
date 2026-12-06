@@ -5,7 +5,7 @@
 #>
 param([string]$Output = (Join-Path $PSScriptRoot '..' 'artifacts' 'win-x64'))
 $ErrorActionPreference = 'Stop'
-$proj = Join-Path $PSScriptRoot '..' 'src' 'ShellBridge' 'ShellBridge.csproj'
+$proj = Join-Path $PSScriptRoot '..' 'src' 'ShellBridge.Windows' 'ShellBridge.Windows.csproj'
 
 # The ILCompiler targets run the MSVC environment setup (vcvars) in cmd, which appends to PATH. cmd rejects lines longer
 # than 8,191 characters ("The input line is too long"), so a long caller PATH breaks the link step. Publish with a
