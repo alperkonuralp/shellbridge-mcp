@@ -4,11 +4,11 @@ Thanks for helping! Please follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Prerequisites
 
-The SDK is pinned by `global.json` (10.0.x, `latestFeature` roll-forward). Use **SDK 10.0.404 or newer** (older 10.0.x SDKs bundle an ILCompiler with a known advisory, which fails restore with NU1903).
+The SDK is pinned by `global.json` (10.0.x, `latestFeature` roll-forward). Use **SDK 10.0.404 or newer on every OS, including inside WSL** (10.0.400 and older 10.0.x SDKs bundle an ILCompiler with a known advisory, which fails restore with NU1903). Check with `dotnet --version`.
 
 Native AOT is per-OS: build each target on its own OS.
 
-- **Windows (`win-x64`)**: .NET SDK 10 and *Visual Studio Build Tools 2022* with the "Desktop development with C++" workload (MSVC x64). PowerShell 7 is needed at run time and by `scripts/publish-win.ps1`.
+- **Windows (`win-x64`)**: .NET SDK 10 and *Visual Studio Build Tools 2022* with the "Desktop development with C++" workload (MSVC x64). PowerShell 7 is needed at run time and by `scripts/publish-win.ps1`, which copes with very long `PATH` values (see [troubleshooting](docs/troubleshooting.md)).
 - **Linux/WSL (`linux-x64`)**: .NET SDK 10, `clang` and `zlib1g-dev` (`sudo apt install clang zlib1g-dev`).
 
 ## Build and test

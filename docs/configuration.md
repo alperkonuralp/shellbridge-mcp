@@ -7,7 +7,7 @@ The config file is `<state dir>/config.json`, or the path in `SHELLBRIDGE_CONFIG
 | Setting (`config.json` key) | Environment variable | Default |
 |---|---|---|
 | `stateDir` | `SHELLBRIDGE_STATE_DIR` | Windows: `%LOCALAPPDATA%\ShellBridge`; Linux: `$XDG_STATE_HOME/shellbridge`, else `~/.local/state/shellbridge` |
-| `outputCap` (characters per stream) | `SHELLBRIDGE_OUTPUT_CAP` | 30000 |
+| `outputCap` (characters per response, shared by stdout and stderr) | `SHELLBRIDGE_OUTPUT_CAP` | 30000 |
 | `defaultTimeoutSeconds` | `SHELLBRIDGE_DEFAULT_TIMEOUT_SECONDS` | 60 |
 | `maxTimeoutSeconds` | `SHELLBRIDGE_MAX_TIMEOUT_SECONDS` | 600 |
 | `waitDefaultSeconds` | `SHELLBRIDGE_WAIT_DEFAULT_SECONDS` | 120 |

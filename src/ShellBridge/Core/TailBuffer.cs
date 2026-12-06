@@ -19,11 +19,15 @@ public sealed class TailBuffer(int cap)
         }
     }
 
-    public CappedText Snapshot()
+    /// <summary>Characters currently retained (at most <c>cap</c> are ever reported).</summary>
+    public int Retained { get { lock (_lock) return Math.Min(_sb.Length, cap); } }
+
+    /// <summary>Snapshot of the last <paramref name="limit"/> characters (default: the buffer's own cap).</summary>
+    public CappedText Snapshot(int? limit = null)
     {
         lock (_lock)
         {
-            var start = Math.Max(0, _sb.Length - cap);
+            var start = Math.Max(0, _sb.Length - Math.Min(limit ?? cap, cap));
             if (start < _sb.Length && char.IsLowSurrogate(_sb[start])) start++;
             var tail = _sb.ToString(start, _sb.Length - start);
             return TextCap.Finish(tail, TotalChars);
@@ -35,6 +39,19 @@ public readonly record struct CappedText(string Text, bool Truncated, long Total
 
 public static class TextCap
 {
+    /// <summary>
+    /// Splits one total budget between two streams: a stream that fits in half the budget keeps all of it and
+    /// the other gets the remainder; otherwise each gets half.
+    /// </summary>
+    public static (int First, int Second) SplitBudget(int firstLen, int secondLen, int total)
+    {
+        if (firstLen + secondLen <= total) return (firstLen, secondLen);
+        var half = total / 2;
+        if (firstLen <= half) return (firstLen, total - firstLen);
+        if (secondLen <= half) return (total - secondLen, secondLen);
+        return (half, total - half);
+    }
+
     public static CappedText Finish(string tail, long total)
     {
         if (total <= tail.Length) return new CappedText(tail, false, total);

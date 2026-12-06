@@ -9,7 +9,7 @@ It exists because the third-party Windows-MCP server it replaces is slow to star
 | Instance | Build | Tools | Launched by Claude Desktop as |
 |---|---|---|---|
 | Windows | `win-x64` Native AOT | `pwsh`, `job_*` | `shellbridge.exe` |
-| WSL | `linux-x64` Native AOT | `wsl_bash`, `job_*` | `wsl.exe -d Ubuntu-24.04 -- ~/.local/bin/shellbridge` |
+| WSL | `linux-x64` Native AOT | `wsl_bash`, `job_*` | `wsl.exe -d Ubuntu-24.04 -e /home/<user>/.local/bin/shellbridge` |
 
 Each instance only runs commands on its own side and keeps its own job state. See [docs/architecture.md](docs/architecture.md).
 
@@ -51,13 +51,13 @@ Add both entries to `claude_desktop_config.json` (`%APPDATA%\Claude\`):
     },
     "shellbridge-wsl": {
       "command": "wsl.exe",
-      "args": ["-d", "Ubuntu-24.04", "--", "~/.local/bin/shellbridge"]
+      "args": ["-d", "Ubuntu-24.04", "-e", "/home/<user>/.local/bin/shellbridge"]
     }
   }
 }
 ```
 
-Fully quit and relaunch Claude Desktop.
+Replace `<user>` with your WSL user name. `-e` runs the binary directly, without a shell, so there is no `~` expansion to worry about and no profile output can pollute stdout. Fully quit and relaunch Claude Desktop.
 
 ## Verify
 

@@ -24,11 +24,30 @@ internal static class PowerShellScript
 
     public static string Quote(string path) => "'" + path.Replace("'", "''") + "'";
 
-    public static void WriteJobWrapper(string path, string pwsh, string jobScript, string exitFile)
+    /// <summary>Marker file the wrapper writes when it kills the job for exceeding its max runtime.</summary>
+    public const string TimedOutMarker = "timedout";
+
+    /// <summary>
+    /// The wrapper outlives the server, so it enforces <paramref name="maxRuntimeSeconds"/> itself: on expiry it kills
+    /// the job's whole process tree, writes the marker and exits with 124 (as timeout(1) does on WSL).
+    /// </summary>
+    public static void WriteJobWrapper(string path, string pwsh, string jobScript, string exitFile, string timedOutFile, int? maxRuntimeSeconds)
     {
+        var limitMs = maxRuntimeSeconds is > 0 ? (long)maxRuntimeSeconds.Value * 1000 : 0;
         var text = Prologue + "\n" +
-            $"& {Quote(pwsh)} -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File {Quote(jobScript)}\n" +
-            "$sb__rc = $LASTEXITCODE\n" +
+            $"$sb__psi = [Diagnostics.ProcessStartInfo]::new({Quote(pwsh)})\n" +
+            $"foreach ($sb__a in '-NoLogo','-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',{Quote(jobScript)}) {{ $sb__psi.ArgumentList.Add($sb__a) }}\n" +
+            "$sb__psi.UseShellExecute = $false\n" +
+            "$sb__p = [Diagnostics.Process]::Start($sb__psi)\n" +
+            $"if ({limitMs} -gt 0 -and -not $sb__p.WaitForExit({limitMs})) {{\n" +
+            "  try { $sb__p.Kill($true) } catch { }\n" +
+            "  $sb__p.WaitForExit()\n" +
+            $"  [IO.File]::WriteAllText({Quote(timedOutFile)}, '1')\n" +
+            "  $sb__rc = 124\n" +
+            "} else {\n" +
+            "  $sb__p.WaitForExit()\n" +
+            "  $sb__rc = $sb__p.ExitCode\n" +
+            "}\n" +
             $"[IO.File]::WriteAllText({Quote(exitFile + ".tmp")}, [string]$sb__rc)\n" +
             $"Move-Item -LiteralPath {Quote(exitFile + ".tmp")} -Destination {Quote(exitFile)} -Force\n" +
             "exit $sb__rc\n";

@@ -53,6 +53,40 @@ public class TextCapTests
     }
 }
 
+public class OutputBudgetTests
+{
+    [Theory]
+    [InlineData(100, 100, 300, 100, 100)]
+    [InlineData(10, 500, 100, 10, 90)]
+    [InlineData(500, 10, 100, 90, 10)]
+    [InlineData(500, 500, 100, 50, 50)]
+    public void SplitBudgetNeverExceedsTotal(int a, int b, int total, int expA, int expB)
+    {
+        var (x, y) = TextCap.SplitBudget(a, b, total);
+        Assert.Equal((expA, expB), (x, y));
+        Assert.True(x + y <= Math.Max(total, a + b));
+    }
+
+    [Fact]
+    public void SnapshotLimitKeepsTail()
+    {
+        var b = new TailBuffer(100);
+        b.Append(new string('a', 50) + "END");
+        var s = b.Snapshot(5);
+        Assert.True(s.Truncated);
+        Assert.EndsWith("aaEND", s.Text);
+    }
+
+    [Fact]
+    public void JsonKeepsNonAsciiAndApostropheUnescaped()
+    {
+        var json = ShellBridgeJson.Serialize(new ShellResult("ışçğü 'x' 😀", "", 0, false, 1, false, false, 1, 0),
+            ShellBridgeJson.Default.ShellResult);
+        Assert.Contains("ışçğü 'x' 😀", json);
+        Assert.DoesNotContain("\\u", json);
+    }
+}
+
 public class ConfigTests
 {
     [Fact]

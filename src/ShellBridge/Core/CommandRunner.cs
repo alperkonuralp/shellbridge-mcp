@@ -70,8 +70,9 @@ public sealed class CommandRunner(ShellPlatform platform, ShellBridgeConfig conf
 
             int? exit = null;
             try { exit = process.HasExited ? process.ExitCode : null; } catch (InvalidOperationException) { }
-            var o = stdout.Snapshot();
-            var e = stderr.Snapshot();
+            var (oBudget, eBudget) = TextCap.SplitBudget(stdout.Retained, stderr.Retained, config.OutputCap);
+            var o = stdout.Snapshot(oBudget);
+            var e = stderr.Snapshot(eBudget);
             return new ShellResult(o.Text, e.Text, timedOut ? null : exit, timedOut, sw.ElapsedMilliseconds,
                 o.Truncated, e.Truncated, o.TotalChars, e.TotalChars);
         }

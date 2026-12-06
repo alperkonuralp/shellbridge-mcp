@@ -5,7 +5,7 @@ One C# codebase (.NET 10, Native AOT, official `ModelContextProtocol` SDK) is pu
 ```
 Claude Desktop
   ├─ stdio ─> shellbridge.exe (win-x64)            tools: pwsh, job_*
-  └─ stdio ─> wsl.exe -d Ubuntu-24.04 -- ~/.local/bin/shellbridge (linux-x64)
+  └─ stdio ─> wsl.exe -d Ubuntu-24.04 -e /home/<user>/.local/bin/shellbridge (linux-x64)
                                                     tools: wsl_bash, job_*
 ```
 

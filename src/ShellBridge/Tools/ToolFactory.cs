@@ -41,12 +41,12 @@ public sealed class ToolFactory(
             ? $"[Windows] Run a PowerShell 7 (pwsh) command on the Windows host and wait for it to finish. Use this for Windows paths (C:\\...), Windows programs and the Windows file system. " +
               "For anything that lives in WSL/Linux, use the WSL server's wsl_bash tool instead; never call wsl.exe from here when that tool is available. " +
               "Send the command exactly as you would type it in a terminal: it is delivered to PowerShell untouched, so quotes, $variables, backticks, here-strings, multi-line scripts and non-ASCII text all work. Do not base64-encode or escape it. All I/O is UTF-8. " +
-              $"Returns stdout, stderr, exitCode, durationMs, timedOut and truncation flags; only the last {cap} characters of each stream are kept. " +
+              $"Returns stdout, stderr, exitCode, durationMs, timedOut and truncation flags; output is capped at {cap} characters in total across stdout and stderr (the end of each is kept, plus a short truncation marker). " +
               $"This call blocks and is killed (with its whole process tree) after timeoutSeconds (default {config.DefaultTimeout}, max {config.MaxTimeout}). " +
               "If a command may take longer than ~30 seconds, use job_start instead, and use job_wait rather than Start-Sleep to wait. Interactive programs that wait for keyboard input are not supported."
             : $"[WSL] Run a bash command inside WSL (Linux) as a login shell, so the environment (PATH, nvm, dotnet, ...) matches an interactive WSL terminal, and wait for it to finish. Use this for Linux paths (/home/..., /mnt/c/...) and any Linux tooling. " +
               "Send the command exactly as you would type it in a terminal: it is delivered to bash untouched, so single/double quotes, $VARS, backticks, heredocs, multi-line scripts and non-ASCII text all work. Never base64-encode a script or wrap it in 'wsl -e bash -lc'. All I/O is UTF-8. " +
-              $"Returns stdout, stderr, exitCode, durationMs, timedOut and truncation flags; only the last {cap} characters of each stream are kept. " +
+              $"Returns stdout, stderr, exitCode, durationMs, timedOut and truncation flags; output is capped at {cap} characters in total across stdout and stderr (the end of each is kept, plus a short truncation marker). " +
               $"This call blocks and is killed (with its whole process tree) after timeoutSeconds (default {config.DefaultTimeout}, max {config.MaxTimeout}). " +
               "If a command may take longer than ~30 seconds, use job_start instead (no setsid/nohup/& needed), and use job_wait rather than sleep to wait. Interactive programs that wait for keyboard input are not supported.";
 
@@ -111,7 +111,7 @@ public sealed class ToolFactory(
                 return (Ok(r, ShellBridgeJson.Default.JobOutputResult), r.ExitCode, r.State, null, r.Id);
             }),
         Options("job_output",
-            $"{Env} Read a background job's output (stdout and stderr interleaved), size-capped to the last {config.OutputCap} characters. " +
+            $"{Env} Read a background job's output (stdout and stderr interleaved), size-capped to the last {config.OutputCap} characters in total per response. " +
             "By default returns the last N lines. To read incrementally without re-reading, pass the cursor from the previous response: you then get only what was written since, plus a new cursor. Optional regex filter works like grep.",
             readOnly: true, destructive: false));
 

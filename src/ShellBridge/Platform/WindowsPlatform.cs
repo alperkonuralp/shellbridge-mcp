@@ -76,7 +76,8 @@ public sealed partial class WindowsPlatform(ShellBridgeConfig config) : ShellPla
         var wrapper = Path.Combine(r.JobDir, "run.ps1");
         var exitFile = Path.Combine(r.JobDir, "exit");
         PowerShellScript.WriteCommandScript(jobScript, r.Command);
-        PowerShellScript.WriteJobWrapper(wrapper, pwsh, jobScript, exitFile);
+        PowerShellScript.WriteJobWrapper(wrapper, pwsh, jobScript, exitFile,
+            Path.Combine(r.JobDir, PowerShellScript.TimedOutMarker), r.MaxRuntimeSeconds);
 
         var cmdLine = $"\"{pwsh}\" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"{wrapper}\"";
         var pid = Native.StartDetached(pwsh, cmdLine, r.WorkingDirectory, BuildEnvironmentBlock(r.Environment),

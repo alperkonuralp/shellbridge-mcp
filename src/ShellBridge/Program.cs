@@ -38,6 +38,7 @@ if (args.Contains("--help") || args.Contains("-h"))
 
 var store = new JobStore(config);
 var jobs = new JobManager(config, platform, store);
+try { jobs.EnforceAllDeadlines(); } catch (Exception ex) { Console.Error.WriteLine($"shellbridge: startup deadline check failed: {ex.Message}"); }
 var audit = new AuditLog(config);
 var runner = new CommandRunner(platform, config);
 var tools = new ToolFactory(config, platform, runner, jobs, audit).Create();

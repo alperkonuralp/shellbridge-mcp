@@ -28,7 +28,8 @@ Result:
  "stdoutTruncated": false, "stderrTruncated": false, "stdoutTotalChars": 3, "stderrTotalChars": 0}
 ```
 
-- The cap (default 30000 characters) applies **per stream**; the tail is kept, preceded by a marker line (`[ShellBridge: output truncated, showing the last N of M characters]`), and `*TotalChars` gives the full size.
+- The cap (default 30000 characters) applies to the **whole response**: `stdout` and `stderr` share it. A stream that fits in half the cap is returned in full and the other gets the rest; otherwise each gets half. The tail of each is kept, preceded by a marker line (`[ShellBridge: output truncated, showing the last N of M characters]`, not counted in the cap), and `*TotalChars` gives the full size.
+- Text is returned as UTF-8 as-is (no `\uXXXX` escaping of non-ASCII characters or apostrophes).
 - On timeout `timedOut` is true and `exitCode` is absent. `error` is set for launch failures (for example PowerShell 7 not found).
 - `pwsh` exit code semantics match `pwsh -Command`: the native exit code if one ran last, `1` if the last statement failed, or an explicit `exit N`.
 

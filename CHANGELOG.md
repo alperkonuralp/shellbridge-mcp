@@ -11,3 +11,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Configuration via environment variables and `config.json`; per-tool disable.
 - JSONL audit log (commands only, never output).
 - Publish scripts for both targets, xunit tests, and project documentation.
+
+### Fixed
+- `publish-win.ps1` no longer fails with a long `PATH` ("The input line is too long", MSB3073).
+- JSON responses contain non-ASCII characters and apostrophes as-is instead of `\uXXXX` escapes.
+- Windows `maxRuntimeSeconds` is enforced by the job wrapper, so it holds while the server is down; overdue jobs are also killed at server start.
+- The output cap is now a total per response (stdout + stderr), not per stream.
+
+### Changed
+- Documented WSL launch is `wsl.exe -d <distro> -e /home/<user>/.local/bin/shellbridge` (no shell, no `~`).

@@ -63,7 +63,8 @@ public sealed class JobManager(ShellBridgeConfig config, ShellPlatform platform,
         {
             if (meta.StopRequested) return new JobState(JobStates.Killed, e.Code, e.EndedUtc);
             if (meta.TimedOutByServer) return new JobState(JobStates.TimedOut, e.Code, e.EndedUtc);
-            if (meta.MaxRuntimeSeconds > 0 && e.Code == 124 && platform.Target == "wsl")
+            if (meta.MaxRuntimeSeconds > 0 && e.Code == 124 &&
+                (platform.Target == "wsl" || File.Exists(Path.Combine(store.DirOf(meta.Id), PowerShellScript.TimedOutMarker))))
                 return new JobState(JobStates.TimedOut, e.Code, e.EndedUtc);
             return new JobState(JobStates.Exited, e.Code, e.EndedUtc);
         }
@@ -173,7 +174,11 @@ public sealed class JobManager(ShellBridgeConfig config, ShellPlatform platform,
         return new JobStopResult(meta.Id, state.State, state.ExitCode);
     }
 
-    /// <summary>On Windows the server enforces maxRuntimeSeconds; on WSL the job wrapper does it with timeout(1).</summary>
+    /// <summary>
+    /// maxRuntimeSeconds is enforced by the job wrapper on both platforms (timeout(1) on WSL, the PowerShell wrapper on
+    /// Windows), so it holds while the server is down. On Windows the server also kills overdue jobs as a backstop
+    /// (e.g. a wrapper that died), and does so at startup.
+    /// </summary>
     public void EnforceDeadline(JobMeta meta)
     {
         if (platform.Target != "windows" || meta.MaxRuntimeSeconds is not > 0 || meta.TimedOutByServer || meta.StopRequested) return;
