@@ -52,7 +52,7 @@ public sealed partial class WindowsPlatform(ShellBridgeConfig config) : ShellPla
     public override PreparedProcess PrepareSync(string command, string? cwd, IReadOnlyDictionary<string, string>? env)
     {
         var pwsh = ResolvePwsh() ?? throw new InvalidOperationException(CheckAvailable());
-        Directory.CreateDirectory(config.TempDir);
+        SecureFs.CreateDirectory(config.TempDir);
         var script = Path.Combine(config.TempDir, Guid.NewGuid().ToString("N") + ".ps1");
         PowerShellScript.WriteCommandScript(script, command);
 
@@ -65,9 +65,55 @@ public sealed partial class WindowsPlatform(ShellBridgeConfig config) : ShellPla
         return new PreparedProcess(psi, () => { try { File.Delete(script); } catch { /* ignore */ } });
     }
 
+    // One anonymous job object per running sync command, so the kill also reaches grandchildren whose parent exited.
+    // No kill-on-close: a normal command that leaves a background process behind keeps working as before.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<int, IntPtr> _syncJobs = new();
+
+    public override void OnSyncStarted(Process process)
+    {
+        try
+        {
+            var job = Native.CreateJobObject(IntPtr.Zero, null);
+            if (job == IntPtr.Zero) return;
+            if (!Native.AssignProcessToJobObject(job, process.Handle)) { Native.CloseHandle(job); return; }
+            _syncJobs[process.Id] = job;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception) { /* falls back to Process.Kill */ }
+    }
+
+    public override void OnSyncFinished(Process process)
+    {
+        if (_syncJobs.TryRemove(ProcessId(process), out var job)) Native.CloseHandle(job);
+    }
+
+    private static int ProcessId(Process p) { try { return p.Id; } catch (InvalidOperationException) { return -1; } }
+
     public override void KillSyncTree(Process process)
     {
+        if (_syncJobs.TryGetValue(ProcessId(process), out var job)) Native.TerminateJobObject(job, 1);
         try { process.Kill(entireProcessTree: true); } catch { /* already gone */ }
+    }
+
+    public override void CleanupStaleTemp()
+    {
+        if (!Directory.Exists(config.TempDir)) return;
+        var cutoff = DateTime.UtcNow - TimeSpan.FromSeconds(config.MaxTimeout + 300);
+        foreach (var file in Directory.EnumerateFiles(config.TempDir, "*.ps1"))
+        {
+            try { if (File.GetLastWriteTimeUtc(file) < cutoff) File.Delete(file); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+    }
+
+    private static string JobObjectName(string id) => "ShellBridge-Job-" + id;
+
+    public override void DeallocateRange(string path, long offset, long length)
+    {
+        if (length <= 0) return;
+        using var fs = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete);
+        var h = fs.SafeFileHandle.DangerousGetHandle();
+        if (!Native.MakeSparse(h)) throw new Win32Exception(Marshal.GetLastWin32Error());
+        if (!Native.ZeroRange(h, offset, offset + length)) throw new Win32Exception(Marshal.GetLastWin32Error());
     }
 
     public override JobLaunchResult LaunchJob(JobLaunchRequest r)
@@ -78,11 +124,11 @@ public sealed partial class WindowsPlatform(ShellBridgeConfig config) : ShellPla
         var exitFile = Path.Combine(r.JobDir, "exit");
         PowerShellScript.WriteCommandScript(jobScript, r.Command);
         PowerShellScript.WriteJobWrapper(wrapper, pwsh, jobScript, exitFile,
-            Path.Combine(r.JobDir, JobFiles.TimedOutMarker), r.MaxRuntimeSeconds);
+            Path.Combine(r.JobDir, JobFiles.TimedOutMarker), r.MaxRuntimeSeconds, JobObjectName(Path.GetFileName(r.JobDir)));
 
         var cmdLine = $"\"{pwsh}\" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"{wrapper}\"";
         var pid = Native.StartDetached(pwsh, cmdLine, r.WorkingDirectory, BuildEnvironmentBlock(r.Environment),
-            Path.Combine(r.JobDir, "out.log"));
+            Path.Combine(r.JobDir, "out.log"), JobObjectName(Path.GetFileName(r.JobDir)));
         long ticks = 0;
         try
         {
@@ -119,6 +165,13 @@ public sealed partial class WindowsPlatform(ShellBridgeConfig config) : ShellPla
 
     public override void KillJob(JobMeta meta)
     {
+        // The whole tree lives in a named job object, orphaned grandchildren included.
+        var job = Native.OpenJobObject(JobTerminate, false, JobObjectName(meta.Id));
+        if (job != IntPtr.Zero)
+        {
+            Native.TerminateJobObject(job, 1);
+            Native.CloseHandle(job);
+        }
         try
         {
             using var p = Process.GetProcessById(meta.Pid);
@@ -129,10 +182,51 @@ public sealed partial class WindowsPlatform(ShellBridgeConfig config) : ShellPla
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or Win32Exception) { }
     }
 
+    private const uint JobTerminate = 0x8;
+
     private static partial class Native
     {
+        [LibraryImport("kernel32.dll", EntryPoint = "CreateJobObjectW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+        internal static partial IntPtr CreateJobObject(IntPtr attrs, string? name);
+
+        [LibraryImport("kernel32.dll", EntryPoint = "OpenJobObjectW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+        internal static partial IntPtr OpenJobObject(uint access, [MarshalAs(UnmanagedType.Bool)] bool inherit, string name);
+
+        [LibraryImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static partial bool AssignProcessToJobObject(IntPtr job, IntPtr process);
+
+        private const uint DuplicateSameAccess = 0x2;
+
+        [LibraryImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static partial bool DuplicateHandle(IntPtr srcProcess, IntPtr src, IntPtr dstProcess, out IntPtr dst, uint access,
+            [MarshalAs(UnmanagedType.Bool)] bool inherit, uint options);
+
+        [LibraryImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static partial bool TerminateJobObject(IntPtr job, uint exitCode);
+
+        [LibraryImport("kernel32.dll", EntryPoint = "ResumeThread", SetLastError = true)]
+        private static partial int ResumeThread(IntPtr thread);
+
+        [LibraryImport("kernel32.dll", EntryPoint = "DeviceIoControl", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static unsafe partial bool DeviceIoControl(IntPtr file, uint code, void* inBuf, uint inSize, void* outBuf, uint outSize, out uint returned, IntPtr overlapped);
+
+        public static unsafe bool MakeSparse(IntPtr file) =>
+            DeviceIoControl(file, 0x900C4 /* FSCTL_SET_SPARSE */, null, 0, null, 0, out _, IntPtr.Zero);
+
+        public static unsafe bool ZeroRange(IntPtr file, long from, long to)
+        {
+            var range = stackalloc long[2];
+            range[0] = from;
+            range[1] = to;
+            return DeviceIoControl(file, 0x980C8 /* FSCTL_SET_ZERO_DATA */, range, 16, null, 0, out _, IntPtr.Zero);
+        }
+
         private const uint CreateUnicodeEnvironment = 0x400, CreateNewProcessGroup = 0x200,
-            CreateNoWindow = 0x08000000, CreateBreakawayFromJob = 0x01000000, StartfUseStdHandles = 0x100;
+            CreateNoWindow = 0x08000000, CreateBreakawayFromJob = 0x01000000, CreateSuspended = 0x4, StartfUseStdHandles = 0x100;
 
         [StructLayout(LayoutKind.Sequential)]
         private struct StartupInfo
@@ -159,13 +253,13 @@ public sealed partial class WindowsPlatform(ShellBridgeConfig config) : ShellPla
 
         [LibraryImport("kernel32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool CloseHandle(IntPtr handle);
+        internal static partial bool CloseHandle(IntPtr handle);
 
         /// <summary>
         /// Starts a process detached from this server: no console, own process group, outside the parent's
         /// job object when permitted, stdout/stderr appended to <paramref name="logPath"/>.
         /// </summary>
-        public static int StartDetached(string app, string commandLine, string? cwd, string? envBlock, string logPath)
+        public static int StartDetached(string app, string commandLine, string? cwd, string? envBlock, string logPath, string jobObjectName)
         {
             using var log = new FileStream(logPath, FileMode.Append, FileAccess.Write, FileShare.ReadWrite | FileShare.Inheritable);
             using var nul = new FileStream("NUL", FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Inheritable);
@@ -182,10 +276,23 @@ public sealed partial class WindowsPlatform(ShellBridgeConfig config) : ShellPla
                         hStdOutput = log.SafeFileHandle.DangerousGetHandle(),
                         hStdError = log.SafeFileHandle.DangerousGetHandle(),
                     };
-                    var flags = CreateNoWindow | CreateNewProcessGroup | CreateUnicodeEnvironment | (breakaway ? CreateBreakawayFromJob : 0);
+                    var flags = CreateNoWindow | CreateNewProcessGroup | CreateUnicodeEnvironment | CreateSuspended | (breakaway ? CreateBreakawayFromJob : 0);
                     var buffer = (commandLine + "\0").ToCharArray();
                     if (CreateProcess(app, buffer, IntPtr.Zero, IntPtr.Zero, true, flags, envPtr, cwd, ref si, out var pi))
                     {
+                        // Suspended until it sits in its named job object, so no descendant can escape the group.
+                        // The job has no kill-on-close: it must outlive this server.
+                        var job = CreateJobObject(IntPtr.Zero, jobObjectName);
+                        if (job != IntPtr.Zero)
+                        {
+                            // A named job object vanishes with its last handle. Leave one inside the wrapper, so the name
+                            // stays usable (by the server after a restart, and by the wrapper's own timeout kill) for as
+                            // long as the job runs, without tying the job's life to this server.
+                            if (AssignProcessToJobObject(job, pi.hProcess))
+                                DuplicateHandle(new IntPtr(-1), job, pi.hProcess, out _, 0, false, DuplicateSameAccess);
+                            CloseHandle(job);
+                        }
+                        ResumeThread(pi.hThread);
                         CloseHandle(pi.hThread);
                         CloseHandle(pi.hProcess);
                         return (int)pi.dwProcessId;

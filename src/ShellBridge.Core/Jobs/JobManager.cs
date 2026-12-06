@@ -16,6 +16,14 @@ public sealed class JobManager(ShellBridgeConfig config, ShellPlatform platform,
 {
     private const int DefaultLines = 50, MaxLines = 5000;
     private static readonly TimeSpan RegexTimeout = TimeSpan.FromSeconds(2);
+    /// <summary>How long a record without a pid may exist while the job is being launched.</summary>
+    private static readonly TimeSpan StartGrace = TimeSpan.FromSeconds(30);
+    /// <summary>
+    /// The job's own wrapper is the only owner of a normal timeout. The server steps in only this long after the
+    /// deadline, i.e. when the wrapper evidently failed, so the two can never race.
+    /// </summary>
+    public static readonly TimeSpan DeadlineBackstopGrace = TimeSpan.FromSeconds(10);
+    private const int TimedOutExitCode = 124;
 
     public JobStartResult Start(string command, string? cwd, IReadOnlyDictionary<string, string>? env, int? maxRuntimeSeconds, string? label)
     {
@@ -28,13 +36,18 @@ public sealed class JobManager(ShellBridgeConfig config, ShellPlatform platform,
         try
         {
             var started = DateTimeOffset.UtcNow;
-            var launch = platform.LaunchJob(new JobLaunchRequest(store.DirOf(id), command, cwd, env, maxRuntimeSeconds));
-            store.Save(new JobMeta
+            // Persist first: a crash between launching and saving must not leave a running process without a record.
+            var meta = new JobMeta
             {
                 Id = id, Label = label, Target = platform.Target, Command = command, Cwd = cwd,
                 StartedAtUtc = started, MaxRuntimeSeconds = maxRuntimeSeconds,
-                Pid = launch.Pid, PidStartTicks = launch.PidStartTicks, BootId = launch.BootId,
-            });
+            };
+            store.Save(meta);
+            var launch = platform.LaunchJob(new JobLaunchRequest(store.DirOf(id), command, cwd, env, maxRuntimeSeconds));
+            meta.Pid = launch.Pid;
+            meta.PidStartTicks = launch.PidStartTicks;
+            meta.BootId = launch.BootId;
+            store.Save(meta);
             return new JobStartResult(id, JobStates.Running, platform.Target, Iso(started), "0", label);
         }
         catch (Exception ex) when (ex is Win32Exception or IOException or InvalidOperationException or UnauthorizedAccessException)
@@ -55,6 +68,13 @@ public sealed class JobManager(ShellBridgeConfig config, ShellPlatform platform,
         var exit = store.ReadExit(meta.Id);
         if (exit is null)
         {
+            // pid 0: saved but not launched (yet), or the server died in between.
+            if (meta.Pid <= 0)
+            {
+                return DateTimeOffset.UtcNow - meta.StartedAtUtc < StartGrace
+                    ? new JobState(JobStates.Running, null, null)
+                    : new JobState(JobStates.Lost, null, null);
+            }
             if (platform.IsJobAlive(meta)) return new JobState(JobStates.Running, null, null);
             exit = store.ReadExit(meta.Id);
         }
@@ -62,15 +82,15 @@ public sealed class JobManager(ShellBridgeConfig config, ShellPlatform platform,
         if (exit is { } e)
         {
             if (meta.StopRequested) return new JobState(JobStates.Killed, e.Code, e.EndedUtc);
-            if (meta.TimedOutByServer) return new JobState(JobStates.TimedOut, e.Code, e.EndedUtc);
-            if (meta.MaxRuntimeSeconds > 0 && e.Code == 124 &&
-                (platform.Target == "wsl" || File.Exists(Path.Combine(store.DirOf(meta.Id), JobFiles.TimedOutMarker))))
+            if (meta.TimedOutByServer || File.Exists(Path.Combine(store.DirOf(meta.Id), JobFiles.TimedOutMarker)))
+                return new JobState(JobStates.TimedOut, TimedOutExitCode, e.EndedUtc);
+            if (meta.MaxRuntimeSeconds > 0 && e.Code == TimedOutExitCode && platform.Target == "wsl")
                 return new JobState(JobStates.TimedOut, e.Code, e.EndedUtc);
             return new JobState(JobStates.Exited, e.Code, e.EndedUtc);
         }
 
         if (meta.StopRequested) return new JobState(JobStates.Killed, null, null);
-        if (meta.TimedOutByServer) return new JobState(JobStates.TimedOut, null, null);
+        if (meta.TimedOutByServer) return new JobState(JobStates.TimedOut, TimedOutExitCode, null);
         return new JobState(JobStates.Lost, null, null);
     }
 
@@ -182,21 +202,51 @@ public sealed class JobManager(ShellBridgeConfig config, ShellPlatform platform,
     public void EnforceDeadline(JobMeta meta)
     {
         if (platform.Target != "windows" || meta.MaxRuntimeSeconds is not > 0 || meta.TimedOutByServer || meta.StopRequested) return;
-        if (DateTimeOffset.UtcNow - meta.StartedAtUtc <= TimeSpan.FromSeconds(meta.MaxRuntimeSeconds.Value)) return;
+        if (DateTimeOffset.UtcNow - meta.StartedAtUtc <= TimeSpan.FromSeconds(meta.MaxRuntimeSeconds.Value) + DeadlineBackstopGrace) return;
         if (GetState(meta).State != JobStates.Running) return;
         meta.TimedOutByServer = true;
         store.Save(meta);
         platform.KillJob(meta);
+        // Same outcome as the wrapper's own timeout: exit code 124.
+        try { store.WriteExitIfMissing(meta.Id, TimedOutExitCode); } catch (IOException) { /* the wrapper just wrote it */ }
     }
 
     public void EnforceAllDeadlines()
     {
-        foreach (var meta in store.ListAll()) EnforceDeadline(meta);
+        foreach (var meta in store.ListUnfinished()) EnforceDeadline(meta);
+    }
+
+    /// <summary>
+    /// Keeps a runaway job from filling the disk: once the log holds more than the configured cap, the oldest part is
+    /// deallocated (the file keeps its size, so cursors stay valid) and roughly the last half cap remains.
+    /// </summary>
+    public void EnforceOutputCaps()
+    {
+        foreach (var meta in store.ListUnfinished()) EnforceOutputCap(meta.Id);
+    }
+
+    public void EnforceOutputCap(string id)
+    {
+        long cap = config.MaxJobOutputBytes;
+        var length = store.OutputLength(id);
+        var trimmed = store.ReadTrimmed(id);
+        if (length - trimmed <= cap) return;
+        var newTrimmed = length - cap / 2;
+        try
+        {
+            platform.DeallocateRange(store.OutputPath(id), trimmed, newTrimmed - trimmed);
+            store.WriteTrimmed(id, newTrimmed);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Win32Exception)
+        {
+            Console.Error.WriteLine($"shellbridge: cannot trim output of job {id}: {ex.Message}");
+        }
     }
 
     public int CleanupExpired()
     {
         var removed = 0;
+        try { platform.CleanupStaleTemp(); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         var cutoff = DateTimeOffset.UtcNow - TimeSpan.FromDays(config.RetentionDays);
         if (!Directory.Exists(config.JobsDir)) return 0;
         foreach (var dir in Directory.EnumerateDirectories(config.JobsDir))
@@ -275,7 +325,10 @@ public sealed class JobManager(ShellBridgeConfig config, ShellPlatform platform,
             if (cursor >= size) return ("", size, false);
             var start = cursor;
             var skipped = false;
+            var trimmed = store.ReadTrimmed(id);
+            if (start < trimmed) { start = Math.Min(trimmed, size); skipped = true; }
             if (size - start > maxBytes) { start = size - maxBytes; skipped = true; }
+            if (start >= size) return ("", size, skipped);
 
             fs.Seek(start, SeekOrigin.Begin);
             var buf = new byte[size - start];

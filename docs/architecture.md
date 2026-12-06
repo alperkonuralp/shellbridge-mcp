@@ -40,8 +40,8 @@ Claude Desktop
 
 `ShellPlatform` (in Core, `Platform/`) is the abstraction. Each entry point's `Program.cs` constructs its own implementation and hands it to `ShellBridgeApp`; nothing is chosen at run time.
 
-- `ShellBridge.Linux/LinuxPlatform`: login bash, `setsid` for detached jobs, session-based tree kill via `/proc`, libc `kill`.
-- `ShellBridge.Windows/WindowsPlatform` + `PowerShellScript`: PowerShell 7 discovery, script-file delivery (UTF-8, exact `-Command` exit semantics), `CreateProcessW` for detached jobs, `Process.Kill(true)` for tree kill.
+- `ShellBridge.Linux/LinuxPlatform`: login bash, `setsid` for detached jobs, session-based tree kill via `/proc` (a command that calls `setsid` itself escapes it), libc `kill`/`fallocate`, state created 0700/0600.
+- `ShellBridge.Windows/WindowsPlatform` + `PowerShellScript`: PowerShell 7 discovery, script-file delivery (UTF-8, exact `-Command` exit semantics), `CreateProcessW` (suspended, then placed in a named job object whose handle is also left inside the wrapper) for detached jobs, job-object termination for tree kill, sparse-file zeroing for the output cap.
 
 Publish with `scripts/publish-win.ps1` (Windows) and `scripts/publish-linux.sh` (Linux/WSL), each on its own OS because Native AOT links natively. `obj/` and `bin/` are split per OS (`obj/Windows_NT`, `obj/Unix`) so building from Windows and WSL on the same drive does not clash.
 

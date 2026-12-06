@@ -32,12 +32,10 @@ public sealed class AuditLog(ShellBridgeConfig config)
             var line = JsonSerializer.Serialize(entry, ShellBridgeJson.Default.AuditEntry);
             lock (_lock)
             {
-                Directory.CreateDirectory(config.LogsDir);
+                SecureFs.CreateDirectory(config.LogsDir);
                 Rotate();
-                var existed = File.Exists(LogPath);
-                File.AppendAllText(LogPath, line + "\n");
-                if (!existed && !OperatingSystem.IsWindows())
-                    File.SetUnixFileMode(LogPath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+                using var fs = SecureFs.OpenWrite(LogPath, FileMode.Append);
+                fs.Write(new System.Text.UTF8Encoding(false).GetBytes(line + "\n"));
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

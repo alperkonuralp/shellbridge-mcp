@@ -15,7 +15,7 @@ public sealed class LinuxPlatform : ShellPlatform
         trap : TERM
         if [ "$max" -gt 0 ]; then timeout -k 5 "$max" bash -lc "$cmd"; else bash -lc "$cmd"; fi
         rc=$?
-        printf '%s' "$rc" > "$ex.tmp" && mv "$ex.tmp" "$ex"
+        ( umask 077; printf '%s' "$rc" > "$ex.tmp" ) && mv "$ex.tmp" "$ex"
         """;
 
     public override string Target => "wsl";
@@ -69,6 +69,15 @@ public sealed class LinuxPlatform : ShellPlatform
         return new JobLaunchResult(pid, stat?.StartTicks ?? 0, ProcFs.ReadBootId());
     }
 
+    public override void DeallocateRange(string path, long offset, long length)
+    {
+        if (length <= 0) return;
+        using var fs = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete);
+        const int FallocKeepSize = 0x01, FallocPunchHole = 0x02;
+        if (ProcFs.Fallocate((int)fs.SafeFileHandle.DangerousGetHandle(), FallocKeepSize | FallocPunchHole, offset, length) != 0)
+            throw new IOException("fallocate(PUNCH_HOLE) failed (errno " + Marshal.GetLastPInvokeError() + ").");
+    }
+
     public override bool IsJobAlive(JobMeta meta)
     {
         if (meta.BootId is not null && ProcFs.ReadBootId() is { } boot && boot != meta.BootId) return false;
@@ -85,6 +94,9 @@ internal readonly record struct ProcStat(char State, int PPid, int PGrp, int Ses
 internal static partial class ProcFs
 {
     private const int SigTerm = 15, SigKill = 9;
+
+    [LibraryImport("libc", EntryPoint = "fallocate", SetLastError = true)]
+    internal static partial int Fallocate(int fd, int mode, long offset, long len);
 
     [LibraryImport("libc", EntryPoint = "kill")]
     private static partial int Kill(int pid, int sig);

@@ -9,7 +9,7 @@ It deliberately executes arbitrary commands with the **full privileges of your u
 Mitigations available to you:
 
 - **Disable tools** you do not want exposed (`SHELLBRIDGE_DISABLED_TOOLS` or `disabledTools` in `config.json`), e.g. `job_start,job_stop`.
-- **Audit log**: every call is recorded as JSONL at `<state dir>/logs/audit.jsonl` with tool, command, duration, and exit code. Command output is never logged. Commands themselves are logged, so do not put secrets in command lines. The log is rotated, and is chmod 600 on Linux.
+- **Audit log**: every call is recorded as JSONL at `<state dir>/logs/audit.jsonl` with tool, command, duration, and exit code. Command output is never logged. Commands themselves are logged, so do not put secrets in command lines. The log is rotated. On Linux the state, logs and jobs directories are created 0700 and every file in them (audit log, job metadata and output) 0600 from the start, never created loose and tightened later; older directories are tightened at startup. On Windows the state lives under `%LOCALAPPDATA%`, protected by the user profile ACLs. Job output can contain secrets and is kept for `retentionDays`.
 - Job directories contain captured output (which may include secrets). They live in the per-user state directory and are removed after the retention period (default 7 days).
 
 ## Reporting a vulnerability

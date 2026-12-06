@@ -36,6 +36,8 @@ public sealed class CommandRunner(ShellPlatform platform, ShellBridgeConfig conf
             {
                 return Failure($"Failed to start the shell: {ex.Message}", sw);
             }
+            platform.OnSyncStarted(process);
+            using var syncScope = new SyncScope(platform, process);
 
             try { process.StandardInput.Close(); } catch (IOException) { }
 
@@ -80,6 +82,11 @@ public sealed class CommandRunner(ShellPlatform platform, ShellBridgeConfig conf
         {
             prepared.Cleanup();
         }
+    }
+
+    private sealed class SyncScope(ShellPlatform platform, Process process) : IDisposable
+    {
+        public void Dispose() => platform.OnSyncFinished(process);
     }
 
     private static async Task WaitQuietly(Process p)

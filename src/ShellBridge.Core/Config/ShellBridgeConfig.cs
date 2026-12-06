@@ -15,6 +15,7 @@ public sealed class ShellBridgeConfig
     public const int DefaultWaitMaxSeconds = 300;
     public const int DefaultRetentionDays = 7;
     public const long DefaultAuditMaxBytes = 5 * 1024 * 1024;
+    public const int DefaultMaxJobOutputBytes = 50 * 1024 * 1024;
 
     public string StateDir { get; init; } = DefaultStateDir(Environment.GetEnvironmentVariable);
     public int OutputCap { get; init; } = DefaultOutputCap;
@@ -24,6 +25,8 @@ public sealed class ShellBridgeConfig
     public int WaitMax { get; init; } = DefaultWaitMaxSeconds;
     public int RetentionDays { get; init; } = DefaultRetentionDays;
     public long AuditMaxBytes { get; init; } = DefaultAuditMaxBytes;
+    /// <summary>Per-job log cap in bytes; beyond it the oldest output is dropped and the tail kept.</summary>
+    public int MaxJobOutputBytes { get; init; } = DefaultMaxJobOutputBytes;
     public string? PwshPath { get; init; }
     public IReadOnlySet<string> DisabledTools { get; init; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -92,6 +95,7 @@ public sealed class ShellBridgeConfig
             WaitDefault = Math.Min(Positive(env("SHELLBRIDGE_WAIT_DEFAULT_SECONDS"), file.WaitDefaultSeconds, DefaultWaitSeconds), waitMax),
             RetentionDays = Positive(env("SHELLBRIDGE_RETENTION_DAYS"), file.RetentionDays, DefaultRetentionDays),
             AuditMaxBytes = Positive(env("SHELLBRIDGE_AUDIT_MAX_BYTES"), (int?)file.AuditMaxBytes, (int)DefaultAuditMaxBytes),
+            MaxJobOutputBytes = Positive(env("SHELLBRIDGE_MAX_JOB_OUTPUT_BYTES"), file.MaxJobOutputBytes, DefaultMaxJobOutputBytes),
             PwshPath = FirstNonEmpty(env("SHELLBRIDGE_PWSH_PATH"), file.PwshPath),
             DisabledTools = disabled,
         };
@@ -118,6 +122,7 @@ public sealed class ConfigFile
     [JsonPropertyName("waitMaxSeconds")] public int? WaitMaxSeconds { get; set; }
     [JsonPropertyName("retentionDays")] public int? RetentionDays { get; set; }
     [JsonPropertyName("auditMaxBytes")] public long? AuditMaxBytes { get; set; }
+    [JsonPropertyName("maxJobOutputBytes")] public int? MaxJobOutputBytes { get; set; }
     [JsonPropertyName("pwshPath")] public string? PwshPath { get; set; }
     [JsonPropertyName("disabledTools")] public string[]? DisabledTools { get; set; }
 }

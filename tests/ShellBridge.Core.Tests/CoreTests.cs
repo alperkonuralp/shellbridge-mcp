@@ -1,5 +1,7 @@
 using ShellBridge.Config;
 using ShellBridge.Core;
+using ShellBridge.Jobs;
+using ShellBridge.Platform;
 
 namespace ShellBridge.Tests;
 
@@ -110,5 +112,87 @@ public class ConfigTests
         var cfg = ShellBridgeConfig.Load(k => env.GetValueOrDefault(k), _ => warned = true);
         Assert.True(warned);
         Assert.Equal(ShellBridgeConfig.DefaultOutputCap, cfg.OutputCap);
+    }
+}
+
+public class JobDeadlineTests
+{
+    private sealed class FakePlatform : ShellPlatform
+    {
+        public int Kills;
+        public override string Target => "windows";
+        public override string SyncToolName => "pwsh";
+        public override string? CheckAvailable() => null;
+        public override PreparedProcess PrepareSync(string command, string? cwd, IReadOnlyDictionary<string, string>? env) => throw new NotSupportedException();
+        public override void KillSyncTree(System.Diagnostics.Process process) { }
+        public override JobLaunchResult LaunchJob(JobLaunchRequest request) => new(4242, 0, null);
+        public override void DeallocateRange(string path, long offset, long length) { }
+        public override bool IsJobAlive(JobMeta meta) => Kills == 0;
+        public override void KillJob(JobMeta meta) => Kills++;
+    }
+
+    private static (JobManager Jobs, JobStore Store, FakePlatform Platform, string Id, TempState T) Started(int maxRuntime)
+    {
+        var t = new TempState();
+        var cfg = t.Config();
+        var p = new FakePlatform();
+        var store = new JobStore(cfg);
+        var jobs = new JobManager(cfg, p, store);
+        return (jobs, store, p, jobs.Start("x", null, null, maxRuntime, null).JobId, t);
+    }
+
+    private static void Age(JobStore store, string id, TimeSpan by)
+    {
+        var meta = store.TryLoad(id)!;
+        meta.StartedAtUtc = DateTimeOffset.UtcNow - by;
+        store.Save(meta);
+    }
+
+    [Fact]
+    public void ServerLeavesTheDeadlineToTheWrapperDuringTheGrace()
+    {
+        var (jobs, store, p, id, t) = Started(60);
+        using var _ = t;
+        Age(store, id, TimeSpan.FromSeconds(65));
+        jobs.EnforceAllDeadlines();
+        Assert.Equal(0, p.Kills);
+        Assert.Equal("running", jobs.Status(id).State);
+    }
+
+    [Fact]
+    public void BackstopKillsLateAndAlwaysReportsExit124()
+    {
+        var (jobs, store, p, id, t) = Started(60);
+        using var _ = t;
+        Age(store, id, TimeSpan.FromSeconds(60) + JobManager.DeadlineBackstopGrace + TimeSpan.FromSeconds(5));
+        jobs.EnforceAllDeadlines();
+        Assert.Equal(1, p.Kills);
+        var s = jobs.Status(id);
+        Assert.Equal("timed-out", s.State);
+        Assert.Equal(124, s.ExitCode);
+    }
+
+    [Fact]
+    public void WrapperTimeoutMarkerAlsoMeansExit124()
+    {
+        var (jobs, store, _, id, t) = Started(60);
+        using var _t = t;
+        File.WriteAllText(Path.Combine(store.DirOf(id), JobFiles.TimedOutMarker), "1");
+        store.WriteExitIfMissing(id, 1);
+        var s = jobs.Status(id);
+        Assert.Equal("timed-out", s.State);
+        Assert.Equal(124, s.ExitCode);
+    }
+
+    [Fact]
+    public void RecordWithoutPidIsLostOnceTheStartGraceIsOver()
+    {
+        var (jobs, store, _, id, t) = Started(60);
+        using var _t = t;
+        var meta = store.TryLoad(id)!;
+        meta.Pid = 0;
+        meta.StartedAtUtc = DateTimeOffset.UtcNow - TimeSpan.FromMinutes(5);
+        store.Save(meta);
+        Assert.Equal("lost", jobs.Status(id).State);
     }
 }

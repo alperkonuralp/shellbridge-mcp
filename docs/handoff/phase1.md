@@ -22,10 +22,10 @@
 ## Resolved decisions
 
 - **Three projects, OS split at compile time (decided after the first acceptance round).** `ShellBridge.Core` (shared library: jobs, output capping, audit log, config, MCP tools, models; no OS-specific process code), `ShellBridge.Windows` (win-x64 entry point, Windows platform) and `ShellBridge.Linux` (linux-x64 entry point, Linux platform). Each binary contains only its own platform code; the platform is passed to the shared `ShellBridgeApp` by the entry point instead of being chosen at run time. Tests mirror this: Core tests for shared logic, a platform contract suite run in each platform test project. Tool lists, descriptions, behaviour, state paths, config and CLI flags are unchanged.
-- **One codebase, two server instances.** The code is published twice, once per entry point:
-  - **`shellbridge-windows`** — `win-x64`, runs on Windows, exposes the Windows tools.
-  - **`shellbridge-wsl`** — `linux-x64`, runs inside WSL (launched by Claude Desktop via `wsl.exe`), exposes the WSL tools.
-  - The instance decides its role from the OS it is running on — no role flag needed. Shared logic (job store, output capping, audit log, config, MCP plumbing) lives once; only process launching and process-tree handling differ per OS.
+- **One shared core, two server instances.** Two binaries are built from the three projects, one per entry point:
+  - **`shellbridge.exe`** (`ShellBridge.Windows`) — `win-x64`, runs on Windows, exposes the Windows tools.
+  - **`shellbridge`** (`ShellBridge.Linux`) — `linux-x64`, runs inside WSL (launched by Claude Desktop via `wsl.exe`), exposes the WSL tools.
+  - The instance's role is fixed at compile time by its entry point — no role flag and no run-time OS check. Shared logic (job store, output capping, audit log, config, MCP plumbing) lives once in `ShellBridge.Core`; only process launching and process-tree handling differ per OS.
 - **Tool set per instance:**
   - Windows: `pwsh` + `job_start`, `job_status`, `job_output`, `job_wait`, `job_stop`.
   - WSL: `wsl_bash` + the same five `job_*` tools.
@@ -116,7 +116,7 @@
 10. **Background job:** `job_start` of a 3-minute loop printing a line every 5 s returns immediately; `job_status` shows running; `job_output` with cursor returns only new lines on each call. Verified on both instances.
 11. **job_wait:** Waiting for a pattern that appears after ~20 s returns at ~20 s (not at the wait timeout); waiting on a job that exits returns at exit with the exit code.
 12. **Survives restart:** Start a job on each instance, fully quit and relaunch Claude Desktop; `job_status` (no id) still lists the job, it is still running, and its output is still readable.
-13. **job_stop:** Stopping a job that spawned child processes leaves no orphaned processes (checked on both instances).
+13. **job_stop:** Stopping a job that spawned child processes stops them too (checked on both instances). On Linux a command that calls `setsid` itself escapes; this is accepted.
 14. **Concurrency:** Two jobs and one sync call can run at the same time on one instance without blocking each other.
 15. **Retention:** Job files older than the retention period are removed automatically.
 16. **Audit log:** Every call is recorded with tool, command, duration, and exit code; no command output is in the log.

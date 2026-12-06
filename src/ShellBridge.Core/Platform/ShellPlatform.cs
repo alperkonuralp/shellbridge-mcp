@@ -31,7 +31,22 @@ public abstract class ShellPlatform
     /// <summary>Kills a synchronous child and everything it spawned.</summary>
     public abstract void KillSyncTree(Process process);
 
+    /// <summary>Called right after a synchronous child started (e.g. to place it in a kill group). Default: nothing.</summary>
+    public virtual void OnSyncStarted(Process process) { }
+
+    /// <summary>Called when a synchronous run is over, whatever the outcome. Default: nothing.</summary>
+    public virtual void OnSyncFinished(Process process) { }
+
+    /// <summary>Removes leftovers of crashed runs (e.g. temp scripts). Default: nothing.</summary>
+    public virtual void CleanupStaleTemp() { }
+
     public abstract JobLaunchResult LaunchJob(JobLaunchRequest request);
+
+    /// <summary>
+    /// Releases the disk space of <c>[offset, offset + length)</c> of a file another process may still be appending to,
+    /// without changing the file size or any offset (the range reads back as zeros). Used to keep only the tail of a job log.
+    /// </summary>
+    public abstract void DeallocateRange(string path, long offset, long length);
 
     public abstract bool IsJobAlive(JobMeta meta);
 

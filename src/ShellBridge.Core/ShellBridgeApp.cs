@@ -43,6 +43,7 @@ public static class ShellBridgeApp
             return 0;
         }
 
+        SecureFs.EnsureStateDirs(config);
         var store = new JobStore(config);
         var jobs = new JobManager(config, platform, store);
         try { jobs.EnforceAllDeadlines(); } catch (Exception ex) { Console.Error.WriteLine($"shellbridge: startup deadline check failed: {ex.Message}"); }

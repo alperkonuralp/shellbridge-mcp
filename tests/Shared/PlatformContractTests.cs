@@ -126,4 +126,29 @@ public abstract class PlatformContractTests
         await Task.Delay(50);
         Assert.Equal(1, new JobManager(cfg0, p, new JobStore(cfg0)).CleanupExpired());
     }
+
+    [Fact]
+    public async Task JobOutputLogKeepsOnlyTheTailAndCursorsStayValid()
+    {
+        using var t = new TempState();
+        var cfg = t.Config(maxJobOutputBytes: 20_000);
+        var jm = new JobManager(cfg, CreatePlatform(cfg), new JobStore(cfg));
+        var start = jm.Start(
+            Cmd("i=0; while [ $i -lt 4000 ]; do echo line-$i-xxxxxxxxxxxxxxxxxxxx; i=$((i+1)); done; echo THE-END",
+                "1..4000 | ForEach-Object { \"line-$_-xxxxxxxxxxxxxxxxxxxx\" }; 'THE-END'"), null, null, null, "t");
+        var done = await jm.WaitAsync(start.JobId, null, 60, null, default);
+        Assert.Equal("exited", done.State);
+
+        var store = new JobStore(cfg);
+        var length = store.OutputLength(start.JobId);
+        Assert.True(length > 100_000);
+        jm.EnforceOutputCap(start.JobId);
+
+        Assert.True(store.ReadTrimmed(start.JobId) >= length - 10_000 - 1);
+        var all = jm.Output(start.JobId, null, "0", null);
+        Assert.True(all.Truncated);
+        Assert.Contains("THE-END", all.Output);
+        Assert.DoesNotContain("line-1-", all.Output);
+        Assert.Equal(length.ToString(), all.Cursor);
+    }
 }

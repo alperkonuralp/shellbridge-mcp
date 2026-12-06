@@ -17,6 +17,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - JSON responses contain non-ASCII characters and apostrophes as-is instead of `\uXXXX` escapes.
 - Windows `maxRuntimeSeconds` is enforced by the job wrapper, so it holds while the server is down; overdue jobs are also killed at server start.
 - The output cap is now a total per response (stdout + stderr), not per stream.
+- Startup no longer depends on the working directory: the host no longer watches the cwd for config files (it used to set up recursive inotify watches there, stalling for seconds in large trees such as `/mnt/c/WINDOWS/system32`).
+- A timed-out Windows job always reports exit code 124; the server only steps in as a late backstop instead of racing the wrapper.
+- Windows jobs and synchronous commands run in a job object, so grandchildren whose parent already exited are killed too.
+- Job metadata is saved before the process is launched.
+- Linux state directories are 0700 and files 0600 from creation; stale Windows temp scripts are cleaned up.
+- `shell` and `job_start` tools are annotated as open-world.
+
+- New `maxJobOutputBytes` setting: per-job output log cap that keeps the tail.
 
 ### Changed
 - Documented WSL launch is `wsl.exe -d <distro> -e /home/<user>/.local/bin/shellbridge` (no shell, no `~`).

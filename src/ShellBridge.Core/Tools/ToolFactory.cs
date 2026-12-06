@@ -59,7 +59,7 @@ public sealed class ToolFactory(
                     return (Ok(result, ShellBridgeJson.Default.ShellResult, result.Error is not null), result.ExitCode, status, result.Error);
                 });
 
-        var options = Options(platform.SyncToolName, description, readOnly: false, destructive: true);
+        var options = Options(platform.SyncToolName, description, readOnly: false, destructive: true, openWorld: true);
         return McpServerTool.Create(
             ([Description("The command or script text to run, exactly as you would type it (PowerShell 7 on Windows, bash in WSL).")] string command,
              [Description("Optional working directory, in the native path format of this instance (C:\\... on Windows, /home/... in WSL).")] string? workingDirectory = null,
@@ -85,7 +85,7 @@ public sealed class ToolFactory(
             (IsWindows ? "The command is PowerShell 7 text, delivered untouched. " : "The command is bash text run as a login shell, delivered untouched; it is already detached (no setsid/nohup/& needed). ") +
             "stdout and stderr are interleaved into one persistent output log. The job keeps running if this server restarts" + (IsWindows ? "." : " or the WSL session ends.") +
             " Follow up with job_wait (block until it ends or a pattern appears), job_output (read output), job_status (state; no id = list recent jobs) and job_stop. Never sleep-and-poll by hand.",
-            readOnly: false, destructive: true));
+            readOnly: false, destructive: true, openWorld: true));
 
     private McpServerTool CreateJobStatus() => McpServerTool.Create(
         ([Description("Job id. Omit to list recent jobs (newest first), which is also how to recover ids after a restart.")] string? id = null) =>
@@ -143,7 +143,7 @@ public sealed class ToolFactory(
             $"{Env} Stop a background job and its entire process tree, then report its final state. Does nothing if the job already ended.",
             readOnly: false, destructive: true));
 
-    private McpServerToolCreateOptions Options(string name, string description, bool readOnly, bool destructive)
+    private McpServerToolCreateOptions Options(string name, string description, bool readOnly, bool destructive, bool openWorld = false)
     {
         return new McpServerToolCreateOptions
         {
@@ -151,7 +151,7 @@ public sealed class ToolFactory(
             Description = description,
             ReadOnly = readOnly,
             Destructive = destructive,
-            OpenWorld = false,
+            OpenWorld = openWorld,
             SerializerOptions = ToolJson.Options,
         };
     }

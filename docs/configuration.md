@@ -13,6 +13,7 @@ The config file is `<state dir>/config.json`, or the path in `SHELLBRIDGE_CONFIG
 | `waitDefaultSeconds` | `SHELLBRIDGE_WAIT_DEFAULT_SECONDS` | 120 |
 | `waitMaxSeconds` | `SHELLBRIDGE_WAIT_MAX_SECONDS` | 300 |
 | `retentionDays` | `SHELLBRIDGE_RETENTION_DAYS` | 7 |
+| `maxJobOutputBytes` (per job log; the oldest output is dropped beyond it) | `SHELLBRIDGE_MAX_JOB_OUTPUT_BYTES` | 52428800 |
 | `auditMaxBytes` (per file) | `SHELLBRIDGE_AUDIT_MAX_BYTES` | 5242880 |
 | `pwshPath` (Windows) | `SHELLBRIDGE_PWSH_PATH` | PATH lookup, then `%ProgramFiles%\PowerShell\7\pwsh.exe` |
 | `disabledTools` (array) | `SHELLBRIDGE_DISABLED_TOOLS` (comma/space/semicolon separated) | none |
@@ -39,4 +40,4 @@ Example `config.json`:
 
 ## Audit log
 
-One JSON object per call: `ts`, `tool`, `target`, `command`, `jobId` (when applicable), `durationMs`, `exitCode`, `status` (`ok`, `error`, `timed-out`, `started`, ...). Output is never recorded. The file rotates at `auditMaxBytes`, keeping three old files; on Linux it is chmod 600.
+One JSON object per call: `ts`, `tool`, `target`, `command`, `jobId` (when applicable), `durationMs`, `exitCode`, `status` (`ok`, `error`, `timed-out`, `started`, ...). Output is never recorded. The file rotates at `auditMaxBytes`, keeping three old files; on Linux it is created with mode 0600.
