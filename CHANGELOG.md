@@ -1,0 +1,13 @@
+# Changelog
+
+All notable changes to this project are documented here.
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+### Added
+- Two-instance MCP server from one codebase: Windows (`pwsh`) and WSL (`wsl_bash`), both Native AOT.
+- Background job tools `job_start`, `job_status`, `job_output`, `job_wait`, `job_stop` with persistent output, cursors, regex filter/wait, tree kill, retention, and restart survival.
+- Configuration via environment variables and `config.json`; per-tool disable.
+- JSONL audit log (commands only, never output).
+- Publish scripts for both targets, xunit tests, and project documentation.
