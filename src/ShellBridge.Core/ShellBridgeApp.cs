@@ -50,7 +50,16 @@ public static class ShellBridgeApp
         var runner = new CommandRunner(platform, config);
         var tools = new ToolFactory(config, platform, runner, jobs, audit).Create();
 
-        var builder = Host.CreateApplicationBuilder(args);
+        // The default host builder uses the working directory as content root and watches it for appsettings changes
+        // (recursive inotify). Claude Desktop starts us in C:\Windows\System32 (or any big tree), so startup would depend
+        // on the cwd. We use none of that: no defaults, content root pinned to the application directory, no file watching.
+        var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings
+        {
+            DisableDefaults = true,
+            Args = null,
+            ContentRootPath = AppContext.BaseDirectory,
+        });
+        builder.Services.AddLogging();
         builder.Logging.ClearProviders(); // stdout belongs to the MCP protocol
         if (Enum.TryParse<LogLevel>(Environment.GetEnvironmentVariable("SHELLBRIDGE_LOG_LEVEL"), true, out var logLevel) && logLevel != LogLevel.None)
         {

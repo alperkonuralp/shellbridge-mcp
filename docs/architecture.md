@@ -45,6 +45,19 @@ Claude Desktop
 
 Publish with `scripts/publish-win.ps1` (Windows) and `scripts/publish-linux.sh` (Linux/WSL), each on its own OS because Native AOT links natively. `obj/` and `bin/` are split per OS (`obj/Windows_NT`, `obj/Unix`) so building from Windows and WSL on the same drive does not clash.
 
+## Startup
+
+The server must not read or watch its working directory: Claude Desktop starts the WSL instance in `C:\Windows\System32` and other launchers use arbitrary (possibly huge) trees. The generic .NET host does exactly that (working directory as content root, recursive inotify watches for `appsettings.json` reload), so `ShellBridgeApp` builds the host with `Host.CreateEmptyApplicationBuilder` (no default configuration sources, content root pinned to the application directory). Startup time is therefore independent of the cwd; `StartupTests` guards this (large tree, no inotify descriptor, `tools/list` answered quickly).
+
+Measured on the author's machine (Windows 11, WSL2 Ubuntu-24.04 already running, 7 launches each, from `C:\Windows\System32`, time from process launch to the `tools/list` response, as Claude Desktop launches the server):
+
+| Instance | Launch command | median | max |
+|---|---|---|---|
+| WSL | `wsl.exe -d Ubuntu-24.04 -e /home/<user>/.local/bin/shellbridge` | 41 ms | 62 ms |
+| Windows | `shellbridge.exe` | 38 ms | 111 ms |
+
+(Both under the 1 s requirement of AC 2.) The time with WSL stopped was not re-measured: it is dominated by `wsl.exe` booting the VM, not by ShellBridge. Before this fix the WSL instance started from a home directory with a large tree (`~/.npm/_cacache`) took 8 to 37 s to answer; after it, 19 ms.
+
 ## State
 
 Per-OS state directory (see [configuration](configuration.md)). Jobs live on disk, which is what lets them survive server restarts.
