@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-07
+
 ### Added
 - Two-instance MCP server from one codebase: Windows (`pwsh`) and WSL (`wsl_bash`), both Native AOT.
 - Background job tools `job_start`, `job_status`, `job_output`, `job_wait`, `job_stop` with persistent output, cursors, regex filter/wait, tree kill, retention, and restart survival.
@@ -28,3 +30,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Changed
 - Documented WSL launch is `wsl.exe -d <distro> -e /home/<user>/.local/bin/shellbridge` (no shell, no `~`).
+
+[Unreleased]: https://github.com/alperkonuralp/shellbridge-mcp/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/alperkonuralp/shellbridge-mcp/releases/tag/v1.0.0
